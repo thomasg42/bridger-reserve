@@ -4,7 +4,8 @@
  * The page never prints these rates. Guests see the estimated total, the fees, and the deposit.
  * Rules (Max Smith, 2026-11-10):
  * - Trip = base fare once + driving time + miles. Time keeps running in traffic; there is no slow-traffic surcharge.
- * - Airport pickup fee, Bridger Reserve's own, only when the pickup is at BZN.
+ * - Airport pickup fee ($10, Thomas 2026-12-22), Bridger Reserve's own, only when the pickup is at BZN.
+ * - In-town trip (both ends within the in-town radius of downtown Bozeman) = flat $50 in place of base + time + miles (Thomas 2026-12-22).
  * - Waiting is started by hand. Each pickup or stop gets one grace period (15 minutes for an airport pickup,
  *   otherwise 5), then the waiting rate by the second. Regular time billing pauses while waiting.
  * - Deposit to book = 25% of the total, rounded up to the nearest $5. It applies toward the fare.
@@ -14,7 +15,8 @@ export const DEFAULT_RATES = Object.freeze({
   baseCents: 2000,
   driveCentsPerMinute: 95,
   mileCents: 150,
-  airportPickupCents: 1500,
+  airportPickupCents: 1000,
+  inTownCents: 5000,
   waitCentsPerMinute: 130,
   includedWaitMinutes: 5,
   airportIncludedWaitMinutes: 15,
@@ -28,6 +30,7 @@ export const RATE_FIELDS = [
   { key: "driveCentsPerMinute", label: "Driving time, per minute", unit: "$", cents: true, min: 0, max: 2000 },
   { key: "mileCents", label: "Mileage, per mile", unit: "$", cents: true, min: 0, max: 2000 },
   { key: "airportPickupCents", label: "Airport pickup fee", unit: "$", cents: true, min: 0, max: 20000 },
+  { key: "inTownCents", label: "In-town trip, flat", unit: "$", cents: true, min: 0, max: 50000 },
   { key: "waitCentsPerMinute", label: "Waiting, per minute after the grace period", unit: "$", cents: true, min: 0, max: 2000 },
   { key: "includedWaitMinutes", label: "Grace period at a pickup or stop", unit: "min", min: 0, max: 120 },
   { key: "airportIncludedWaitMinutes", label: "Grace period at an airport pickup", unit: "min", min: 0, max: 180 },
@@ -74,16 +77,17 @@ export function tripCents(miles, minutes, rates = DEFAULT_RATES) {
 }
 
 /** The public estimate: what a guest sees before booking. */
-export function estimate({ miles, minutes, airportPickup = false } = {}, rates = DEFAULT_RATES) {
+export function estimate({ miles, minutes, airportPickup = false, inTown = false } = {}, rates = DEFAULT_RATES) {
   const m = units(miles);
   const t = units(minutes);
-  const trip = tripCents(m, t, rates);
+  const trip = inTown === true ? rates.inTownCents : tripCents(m, t, rates);
   const airportCents = airportPickup === true ? rates.airportPickupCents : 0;
   const totalCents = trip + airportCents;
   const depositCents = depositFor(totalCents, rates);
   return {
     miles: m,
     minutes: t,
+    inTown: inTown === true,
     tripCents: trip,
     airportCents,
     totalCents,
@@ -133,9 +137,10 @@ export function meterFare(trip, rates = DEFAULT_RATES, nowMs = Date.now()) {
   const driveMinutes = adjust.driveMinutes != null && Number.isFinite(Number(adjust.driveMinutes)) ? units(adjust.driveMinutes) : trackedDriveSeconds / 60;
   const waitMinutes = adjust.waitMinutes != null && Number.isFinite(Number(adjust.waitMinutes)) ? units(adjust.waitMinutes) : trackedBillableWaitSeconds / 60;
 
-  const baseCents = rates.baseCents;
-  const driveCents = Math.round(driveMinutes * rates.driveCentsPerMinute);
-  const mileCents = Math.round(miles * rates.mileCents);
+  const inTown = trip.inTown === true;
+  const baseCents = inTown ? rates.inTownCents : rates.baseCents;
+  const driveCents = inTown ? 0 : Math.round(driveMinutes * rates.driveCentsPerMinute);
+  const mileCents = inTown ? 0 : Math.round(miles * rates.mileCents);
   const waitCents = Math.round(waitMinutes * rates.waitCentsPerMinute);
   const airportCents = airportPickup ? rates.airportPickupCents : 0;
   const totalCents = baseCents + driveCents + mileCents + waitCents + airportCents;
@@ -152,6 +157,7 @@ export function meterFare(trip, rates = DEFAULT_RATES, nowMs = Date.now()) {
     waitMinutes,
     stops,
     airportPickup,
+    inTown,
     baseCents,
     driveCents,
     mileCents,
@@ -161,7 +167,7 @@ export function meterFare(trip, rates = DEFAULT_RATES, nowMs = Date.now()) {
     depositPaidCents,
     balanceCents: totalCents - depositPaidCents,
     lines: [
-      { id: "base", label: "Base fare", cents: baseCents },
+      { id: "base", label: inTown ? "In-town trip, flat" : "Base fare", cents: baseCents },
       { id: "drive", label: "Driving time", cents: driveCents },
       { id: "miles", label: "Mileage", cents: mileCents },
       { id: "wait", label: "Waiting after the grace period", cents: waitCents },

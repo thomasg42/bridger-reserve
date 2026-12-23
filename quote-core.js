@@ -11,6 +11,12 @@ export const BBOX = "-114.2,44.0,-108.0,47.6";
 
 const INDEX = new Map(PLACES.map((place, i) => [place.id, i]));
 export const BZN = PLACES.find((place) => place.airport);
+/* In town = within this many miles of downtown Bozeman (city limits are about 4 miles out; BZN at 8.6 is not in town). */
+export const DOWNTOWN = PLACES.find((place) => place.id === "downtown");
+export const IN_TOWN_MILES = 5;
+export function inTownEnd(end) {
+  return Boolean(end && !end.airport && Number.isFinite(end.lat) && Number.isFinite(end.lon) && metersBetween(DOWNTOWN, end) <= IN_TOWN_MILES * 1609.344);
+}
 
 /* other words people type for the same place */
 const ALIASES = {
@@ -170,8 +176,9 @@ export function sameEnd(a, b) {
 export function priceTrip(from, to, route, rates = DEFAULT_RATES) {
   const airportPickup = Boolean(from && from.airport);
   const airportDropoff = Boolean(to && to.airport);
-  const e = estimate({ miles: route.miles, minutes: route.minutes, airportPickup }, rates);
-  const lines = [{ id: "trip", label: "Trip, pickup to drop-off", cents: e.tripCents }];
+  const inTown = inTownEnd(from) && inTownEnd(to);
+  const e = estimate({ miles: route.miles, minutes: route.minutes, airportPickup, inTown }, rates);
+  const lines = [{ id: "trip", label: inTown ? "In-town trip, flat" : "Trip, pickup to drop-off", cents: e.tripCents }];
   if (airportPickup || airportDropoff) lines.push({ id: "airport", label: "Airport pickup fee, Bridger Reserve", cents: e.airportCents });
   return {
     ...e,
@@ -227,6 +234,50 @@ export function bookingEmail({ from, to, route, priced, when, name, phone, fligh
     body: lines.join("\n"),
     href: `mailto:${BOOKING_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(lines.join("\n"))}`,
   };
+}
+
+/** The booking backend (n8n MaRedsPN3VbxLcaV): emails Bridger Reserve and sends the guest a copy. Thomas, 2026-12-13. */
+export const BOOKING_ENDPOINT = "https://tggai.app.n8n.cloud/webhook/bridger-reserve-booking";
+
+/** An email address the backend will accept for the guest's copy. */
+export function emailLooksValid(value) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(value || "").trim());
+}
+
+/** The request the backend emails to Bridger Reserve and to the guest, every number as the receipt shows it. */
+export function bookingPayload({ from, to, route, priced, when, name, phone, email, flight }) {
+  const amount = (line) => ({ label: line.label, amount: formatDollars(line.cents) });
+  return {
+    pickup: from.label,
+    dropoff: to.label,
+    when,
+    name,
+    phone,
+    email,
+    flight: priced.airportPickup ? flight || "(not given)" : "",
+    routeText: `${route.miles} miles, ${minutesText(route.minutes)}`,
+    lines: priced.lines.map(amount),
+    total: formatDollars(priced.totalCents),
+    deposit: priced.deposit.map(amount),
+    depositAmount: formatDollars(priced.depositCents),
+    ack: true,
+  };
+}
+
+/** Sends the request. Resolves { ok, guestEmailed } and never throws, so the page can fall back to the email app. */
+export async function sendBooking(payload, fetchImpl = globalThis.fetch, endpoint = BOOKING_ENDPOINT) {
+  try {
+    const res = await fetchImpl(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (!res || !res.ok) return { ok: false, guestEmailed: false };
+    const data = await res.json().catch(() => ({}));
+    return { ok: data.ok === true, guestEmailed: data.guestEmailed === true };
+  } catch {
+    return { ok: false, guestEmailed: false };
+  }
 }
 
 /** "Fri, Dec 18, 2026 at 2:30 PM" from the date and time inputs, in the guest's own words. */

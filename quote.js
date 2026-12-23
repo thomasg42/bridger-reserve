@@ -14,6 +14,9 @@ import {
   sameEnd,
   shortName,
   bookingEmail,
+  bookingPayload,
+  emailLooksValid,
+  sendBooking,
   whenText,
 } from "./quote-core.js";
 
@@ -37,6 +40,8 @@ const dateInput = $("#date");
 const timeInput = $("#time");
 const nameInput = $("#name");
 const phoneInput = $("#phone");
+const emailInput = $("#email");
+const trapInput = $("#company");
 const flightField = $("#flight-field");
 const flightInput = $("#flight");
 const chips = [...document.querySelectorAll(".chip[data-pair]")];
@@ -48,6 +53,7 @@ const ends = {
 
 let route = null; // { miles, minutes }
 let priced = null;
+let sending = false;
 let routeToken = 0;
 const routeCache = new Map();
 
@@ -194,21 +200,31 @@ async function update() {
 }
 
 /* ---------- booking ---------- */
+// Name, phone and email: Bridger Reserve needs a way back to the guest, and the guest gets a copy by email.
+function contactReady() {
+  return Boolean(nameInput.value.trim()) && phoneInput.value.replace(/\D/g, "").length >= 10 && emailLooksValid(emailInput.value);
+}
+
 function syncBook() {
+  if (sending) return;
   const when = whenText(dateInput.value, timeInput.value);
+  const contact = contactReady();
   let message = "";
   if (!priced) message = status.textContent;
   else if (!when) message = "Add the date and pickup time to request this booking.";
+  else if (!contact) message = "Add your name, phone and email to request this booking.";
   else if (!ack.checked) message = "Check the deposit box to request this booking.";
-  else message = "Ready. Your email app opens with the full request.";
-  book.disabled = !(priced && when && ack.checked);
+  else message = "Ready. Bridger Reserve gets your request, and you get a copy by email.";
+  book.disabled = !(priced && when && contact && ack.checked);
   if (priced) status.textContent = message;
 }
 
-form.addEventListener("submit", (event) => {
+// Thomas, 2026-12-13: on submit, Bridger Reserve and the guest both get an email.
+// If the backend cannot take it, the guest's own email app opens with the same request, so nothing is lost.
+form.addEventListener("submit", async (event) => {
   event.preventDefault();
-  if (book.disabled || !priced) return;
-  const mail = bookingEmail({
+  if (sending || book.disabled || !priced) return;
+  const details = {
     from: ends.from.value,
     to: ends.to.value,
     route,
@@ -216,13 +232,32 @@ form.addEventListener("submit", (event) => {
     when: whenText(dateInput.value, timeInput.value),
     name: nameInput.value.trim(),
     phone: phoneInput.value.trim(),
+    email: emailInput.value.trim(),
     flight: flightInput.value.trim(),
+  };
+  const mail = bookingEmail(details);
+  sending = true;
+  book.disabled = true;
+  status.textContent = "Sending your request...";
+  const result = await sendBooking({
+    ...bookingPayload(details),
+    company: trapInput ? trapInput.value : "",
+    page: window.location.href,
+    submittedAt: new Date().toISOString(),
   });
+  sending = false;
+  if (result.ok) {
+    status.textContent = result.guestEmailed
+      ? "Sent. Bridger Reserve has your request, and a copy is in your email. The car is not held until Terry or Max reply."
+      : "Sent. Bridger Reserve has your request. The car is not held until Terry or Max reply.";
+    return;
+  }
   window.location.href = mail.href;
+  book.disabled = false;
   status.textContent = "Your email app should open with the request. If it does not, call 406.551.3198 or email BridgerReserve@gmail.com.";
 });
 
-for (const el of [dateInput, timeInput]) el.addEventListener("input", syncBook);
+for (const el of [dateInput, timeInput, nameInput, phoneInput, emailInput]) el.addEventListener("input", syncBook);
 ack.addEventListener("change", () => {
   ackedDepositCents = ack.checked && priced ? priced.depositCents : null;
   syncBook();

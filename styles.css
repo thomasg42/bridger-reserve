@@ -80,6 +80,8 @@ button, input, select { font: inherit; color: inherit; }
   border-radius: 4px;
 }
 
+.hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+
 .sr-only {
   position: absolute !important;
   width: 1px;
