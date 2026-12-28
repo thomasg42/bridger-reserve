@@ -1223,6 +1223,8 @@ select option { background: #0b1526; color: var(--ivory); }
   gap: 12px;
 }
 
+.pair[hidden] { display: none; }
+
 .pair-3 { grid-template-columns: 1fr; }
 
 .unit-wrap { position: relative; display: block; }

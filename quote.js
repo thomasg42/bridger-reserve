@@ -2,6 +2,7 @@
 import { formatDollars } from "./fare.js";
 import {
   addressEnds,
+  asapText,
   exactPlace,
   geocodeUrl,
   matchPlaces,
@@ -200,6 +201,15 @@ async function update() {
 }
 
 /* ---------- booking ---------- */
+// ASAP (Thomas, 2026-12-27): no date or time to pick, and the owners get a different text.
+const whenFields = $("#when-fields");
+const isAsap = () => Boolean(window.FGLead && window.FGLead.asap());
+const chosenWhen = () => (isAsap() ? asapText() : whenText(dateInput.value, timeInput.value));
+function syncAsap() {
+  whenFields.hidden = isAsap();
+  syncBook();
+}
+
 // Name, phone and email: Bridger Reserve needs a way back to the guest, and the guest gets a copy by email.
 function contactReady() {
   return Boolean(nameInput.value.trim()) && phoneInput.value.replace(/\D/g, "").length >= 10 && emailLooksValid(emailInput.value);
@@ -207,7 +217,7 @@ function contactReady() {
 
 function syncBook() {
   if (sending) return;
-  const when = whenText(dateInput.value, timeInput.value);
+  const when = chosenWhen();
   const contact = contactReady();
   let message = "";
   if (!priced) message = status.textContent;
@@ -229,7 +239,8 @@ form.addEventListener("submit", async (event) => {
     to: ends.to.value,
     route,
     priced,
-    when: whenText(dateInput.value, timeInput.value),
+    when: chosenWhen(),
+    asap: isAsap(),
     name: nameInput.value.trim(),
     phone: phoneInput.value.trim(),
     email: emailInput.value.trim(),
@@ -250,6 +261,7 @@ form.addEventListener("submit", async (event) => {
     status.textContent = result.guestEmailed
       ? "Sent. Bridger Reserve has your request, and a copy is in your email. The car is not held until Terry or Max reply."
       : "Sent. Bridger Reserve has your request. The car is not held until Terry or Max reply.";
+    if (window.FGLead) window.FGLead.sent();
     return;
   }
   window.location.href = mail.href;
@@ -258,6 +270,7 @@ form.addEventListener("submit", async (event) => {
 });
 
 for (const el of [dateInput, timeInput, nameInput, phoneInput, emailInput]) el.addEventListener("input", syncBook);
+form.addEventListener("fgl:asap", syncAsap);
 ack.addEventListener("change", () => {
   ackedDepositCents = ack.checked && priced ? priced.depositCents : null;
   syncBook();
@@ -528,3 +541,4 @@ for (const link of document.querySelectorAll("[data-preset]")) {
 }
 
 update();
+syncAsap();

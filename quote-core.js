@@ -245,12 +245,13 @@ export function emailLooksValid(value) {
 }
 
 /** The request the backend emails to Bridger Reserve and to the guest, every number as the receipt shows it. */
-export function bookingPayload({ from, to, route, priced, when, name, phone, email, flight }) {
+export function bookingPayload({ from, to, route, priced, when, name, phone, email, flight, asap = false }) {
   const amount = (line) => ({ label: line.label, amount: formatDollars(line.cents) });
   return {
     pickup: from.label,
     dropoff: to.label,
     when,
+    asap: asap === true,
     name,
     phone,
     email,
@@ -278,6 +279,12 @@ export async function sendBooking(payload, fetchImpl = globalThis.fetch, endpoin
   } catch {
     return { ok: false, guestEmailed: false };
   }
+}
+
+/** "ASAP, today (Sun, Dec 27)" in Bozeman time, for a guest who needs a ride now. Thomas, 2026-12-27. */
+export function asapText(now = new Date()) {
+  const day = now.toLocaleDateString("en-US", { timeZone: "America/Denver", weekday: "short", month: "short", day: "numeric" });
+  return `ASAP, today (${day})`;
 }
 
 /** "Fri, Dec 18, 2026 at 2:30 PM" from the date and time inputs, in the guest's own words. */

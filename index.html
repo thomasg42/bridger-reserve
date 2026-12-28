@@ -97,6 +97,7 @@
           <p class="hero-lede">BZN to downtown Bozeman, Big Sky, Moonlight Basin, Yellowstone Club, and beyond.</p>
           <div class="actions">
             <a class="btn btn-gold" href="#trip"><span>Price your trip</span></a>
+            <a class="btn btn-line" href="#asap"><span>Need a ride ASAP?</span></a>
             <a class="btn btn-line" href="tel:+14065513198"><span>Call 406.551.3198</span></a>
           </div>
         </div>
@@ -245,7 +246,7 @@
         </header>
 
         <form id="quote" class="builder" novalidate>
-          <div class="builder-form" data-reveal>
+          <div class="builder-form" id="asap" data-reveal>
             <div class="chips" role="group" aria-label="Popular trips">
               <button type="button" class="chip" data-pair="bzn|downtown" aria-pressed="true"><span class="chip-route">BZN <i aria-hidden="true">→</i> Downtown Bozeman</span><span class="chip-price">$60.80</span></button>
               <button type="button" class="chip" data-pair="bzn|bigskytown" aria-pressed="false"><span class="chip-route">BZN <i aria-hidden="true">→</i> Big Sky Town Center</span><span class="chip-price">$154.95</span></button>
@@ -276,7 +277,7 @@
 
             <fieldset class="book">
               <legend class="kicker">Book this trip</legend>
-              <div class="pair">
+              <div class="pair" id="when-fields">
                 <label class="field"><span class="field-label">Date</span><input id="date" name="date" type="date"></label>
                 <label class="field"><span class="field-label">Pickup time</span><input id="time" name="time" type="time" step="300"></label>
               </div>
@@ -386,6 +387,7 @@
   </footer>
 
   <script type="module" src="site.js"></script>
+  <script src="lead-popup.js" data-form="#quote" data-accent="#ddb978" data-accent-ink="#05070b" data-ask="Need a ride ASAP?" data-owner="Terry or Max" data-phone="+14065513198" data-phone-label="406.551.3198" data-into=".builder-form" defer></script>
   <script type="module" src="quote.js"></script>
   <!-- Forever Gold CRM: counts visits, section taps, quote sends and Call taps. No business name needed; the CRM knows this domain. -->
   <script src="fg-collect.js" defer></script>
